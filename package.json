@@ -1,0 +1,17 @@
+{
+  "name": "vroom-gateway",
+  "version": "1.0.0",
+  "description": "API gateway for VROOM VROOM ride-hailing microservices.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "keywords": [
+    "api-gateway",
+    "microservices",
+    "ride-hailing"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}
