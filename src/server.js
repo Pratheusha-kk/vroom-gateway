@@ -1,5 +1,6 @@
 const http = require("node:http");
 const { URL } = require("node:url");
+const { beginRequest, getMetricsSnapshot, getPrometheusMetrics } = require("./metrics");
 
 const PORT = Number.parseInt(process.env.PORT || "8080", 10);
 
@@ -7,7 +8,8 @@ const services = {
   rider: process.env.RIDER_SERVICE_URL || "http://localhost:8081",
   driver: process.env.DRIVER_SERVICE_URL || "http://localhost:3003",
   trip: process.env.TRIP_SERVICE_URL || "http://localhost:3002",
-  payment: process.env.PAYMENT_SERVICE_URL || "http://localhost:8082"
+  payment: process.env.PAYMENT_SERVICE_URL || "http://localhost:8082",
+  rating: process.env.RATING_SERVICE_URL || "http://localhost:8085"
 };
 
 function sendJson(res, status, payload) {
@@ -95,6 +97,24 @@ async function routeRequest(req, res) {
       service: "vroom-gateway",
       upstreams: services
     });
+    return;
+  }
+
+  if (req.method === "GET" && path === "/metrics") {
+    sendJson(res, 200, getMetricsSnapshot());
+    return;
+  }
+
+  if (req.method === "GET" && path === "/metrics/prometheus") {
+    const body = getPrometheusMetrics();
+    res.writeHead(200, {
+      "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
+      "Content-Length": Buffer.byteLength(body),
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "content-type, x-correlation-id",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+    });
+    res.end(body);
     return;
   }
 
@@ -219,6 +239,39 @@ async function routeRequest(req, res) {
     return;
   }
 
+  const ratingByTrip = path.match(/^\/api\/trips\/([^/]+)\/ratings$/);
+  if (ratingByTrip && req.method === "GET") {
+    const response = await callService({
+      method: "GET",
+      url: `${services.rating}/v1/trips/${encodeURIComponent(ratingByTrip[1])}/ratings`
+    });
+    sendJson(res, 200, { data: response });
+    return;
+  }
+
+  const createTripRating = path.match(/^\/api\/trips\/([^/]+)\/rating$/);
+  if (createTripRating && req.method === "POST") {
+    const correlationId = req.headers["x-correlation-id"];
+    const response = await callService({
+      method: "POST",
+      url: `${services.rating}/v1/trips/${encodeURIComponent(createTripRating[1])}/rating`,
+      body: await readBody(req),
+      headers: correlationId ? { "X-Correlation-Id": correlationId } : {}
+    });
+    sendJson(res, 201, { data: response });
+    return;
+  }
+
+  const ratingSummary = path.match(/^\/api\/ratings\/(RIDER|DRIVER)\/([^/]+)\/summary$/);
+  if (ratingSummary && req.method === "GET") {
+    const response = await callService({
+      method: "GET",
+      url: `${services.rating}/v1/ratings/${ratingSummary[1]}/${encodeURIComponent(ratingSummary[2])}/summary`
+    });
+    sendJson(res, 200, { data: response });
+    return;
+  }
+
   const paymentLookup = path.match(/^\/api\/payments\/([^/]+)$/);
   if (paymentLookup && req.method === "GET") {
     const response = await callService({
@@ -274,6 +327,9 @@ async function routeRequest(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  const pathname = new URL(req.url, `http://${req.headers.host}`).pathname;
+  const completeRequest = beginRequest(req.method, pathname);
+  res.on("finish", () => completeRequest(res.statusCode));
   routeRequest(req, res).catch((error) => {
     sendJson(res, error.status || 500, {
       error: error.message,

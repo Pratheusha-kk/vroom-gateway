@@ -14,6 +14,9 @@ API gateway for the VROOM VROOM assignment UI.
 - `POST /api/trips/:id/accept`
 - `POST /api/trips/:id/start`
 - `POST /api/trips/:id/complete`
+- `POST /api/trips/:id/rating`
+- `GET /api/trips/:id/ratings`
+- `GET /api/ratings/:targetType/:targetId/summary`
 
 ## Local Run
 
@@ -27,3 +30,4 @@ Environment variables:
 - `DRIVER_SERVICE_URL`, default `http://localhost:3003`
 - `TRIP_SERVICE_URL`, default `http://localhost:3002`
 - `PAYMENT_SERVICE_URL`, default `http://localhost:8082`
+- `RATING_SERVICE_URL`, default `http://localhost:8085`
